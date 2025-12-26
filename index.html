@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Made by 寒星烁尘</title>
+    <style>
+        /* --- 基础设置 --- */
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background-color: #000;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            touch-action: none; 
+        }
+
+        /* =========================================
+           1. 炫紫 AI 跑马灯特效
+        ========================================= */
+        #ai-border-effect {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 9999; 
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease-out;
+            padding: 8px; 
+            box-sizing: border-box;
+            mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            mask-composite: exclude;
+            -webkit-mask-composite: xor;
+            filter: drop-shadow(0 0 10px rgb(142, 45, 226)) drop-shadow(0 0 20px rgb(74, 0, 224)) brightness(1.3);
+            overflow: hidden;
+        }
+
+        body.ai-active #ai-border-effect { opacity: 1; }
+
+        #ai-border-effect::before {
+            content: "";
+            position: absolute;
+            top: -50%; left: -50%; width: 200%; height: 200%;
+            background: conic-gradient(
+                from 0deg,
+                transparent 0%, 
+                transparent 70%, 
+                rgb(74, 0, 224) 85%,  
+                rgb(142, 45, 226) 100%
+            );
+            animation: borderRotate 1.2s linear infinite;
+        }
+
+        @keyframes borderRotate {
+            100% { transform: rotate(1turn); }
+        }
+
+        /* --- 上传按钮 --- */
+        #upload-container {
+            position: absolute; bottom: 6vh; left: 50%;
+            transform: translateX(-50%); z-index: 1000;
+        }
+        #upload-btn {
+            background: rgba(255, 255, 255, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: rgba(255, 255, 255, 0.95);
+            padding: 12px 28px; border-radius: 30px; font-size: 16px;
+            cursor: pointer; backdrop-filter: blur(10px);
+            transition: all 0.3s ease; display: flex; align-items: center; gap: 8px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.4);
+            text-shadow: 0 0 8px rgba(142, 45, 226, 0.6);
+        }
+        #upload-btn:hover {
+            background: rgba(255, 255, 255, 0.3); transform: scale(1.05);
+            box-shadow: 0 5px 25px rgba(142, 45, 226, 0.4);
+        }
+        #file-input { display: none; }
+
+        /* --- 环境与加载 --- */
+        #ambient-bg {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 0; background-image: url('img/1.jpg'); 
+            background-size: cover; background-position: center;
+            filter: blur(30px) brightness(0.4); transform: scale(1.1); transition: background-image 0.5s ease;
+        }
+        #loading-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); backdrop-filter: blur(15px);
+            z-index: 999; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; color: white; 
+            transition: opacity 0.5s ease; opacity: 1;
+        }
+        .progress-bar { width: 60%; max-width: 300px; height: 4px; background: #333; margin-top: 20px; border-radius: 2px; overflow: hidden; }
+        .progress-fill { width: 0%; height: 100%; background: rgb(142, 45, 226); transition: width 0.2s; }
+        #status-text { margin-bottom: 5px; font-size: 14px; opacity: 0.9; text-align: center; }
+
+        /* --- 舞台 --- */
+        #stage {
+            position: relative; width: 100%; height: 100%;
+            display: flex; justify-content: center; align-items: center;
+            perspective: 1000px; z-index: 1; opacity: 0; transition: opacity 0.8s ease;
+        }
+        canvas { position: absolute; will-change: transform; filter: drop-shadow(0 20px 50px rgba(0,0,0,0.6)); }
+        #bg-canvas { z-index: 1; filter: blur(12px) brightness(0.7); transform: translateZ(-30px); transition: width 0.5s, height 0.5s; }
+        #fg-canvas { z-index: 3; transform: translateZ(0px); transition: width 0.5s, height 0.5s;}
+
+        /* --- 时钟布局 (字体巨幅升级) --- */
+        #clock-container {
+            position: absolute; left: 50%; top: 10%; /* 稍微上移一点给大字腾空间 */
+            width: 100%;
+            transform: translateX(-50%) translateZ(-10px); 
+            z-index: 2; text-align: center; color: #ffffff; pointer-events: none;
+            text-shadow: 0 4px 10px rgba(0,0,0,0.8), 0 10px 40px rgba(0,0,0,0.6);
+        }
+
+        #time-display { 
+            font-weight: 700; 
+            line-height: 0.85; 
+            letter-spacing: -4px; 
+            /* 电脑端：增加到 20vh */
+            font-size: 70vh; 
+            white-space: nowrap; /* 防止换行 */
+        }
+
+        #date-display { 
+            font-weight: 300; 
+            letter-spacing: 3px; 
+            margin-top: 15px; 
+            text-transform: uppercase; 
+            opacity: 0.95; 
+            /* 电脑端：增加到 4vh */
+            font-size: 10vh; 
+        }
+
+        /* 移动端适配 */
+        @media (orientation: portrait) {
+            #clock-container { top: 15%; }
+            #time-display { 
+                /* 手机端：增加到 28vw */
+                font-size: 35vw; 
+                letter-spacing: -2px;
+            }
+            #date-display { 
+                /* 手机端：增加到 7vw */
+                font-size: 3vw; 
+            }
+            #upload-btn { padding: 10px 24px; font-size: 14px; }
+        }
+    </style>
+</head>
+<body>
+
+    <audio id="bg-music" src="mp3/1.mp3" loop></audio>
+
+    <div id="ai-border-effect"></div>
+
+    <div id="upload-container">
+        <input type="file" id="file-input" accept="image/png, image/jpeg, image/jpg, image/webp">
+        <label for="file-input" id="upload-btn-label" id="upload-btn">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            更换图片
+        </label>
+    </div>
+
+    <div id="ambient-bg"></div>
+    <div id="loading-layer">
+        <div id="status-text">正在启动神经引擎...</div>
+        <div class="progress-bar"><div class="progress-fill" id="p-fill"></div></div>
+        <div style="margin-top:12px; font-size:12px; color:#aaa;">首次加载模型需较长时间</div>
+    </div>
+    <div id="stage">
+        <canvas id="bg-canvas"></canvas>
+        <div id="clock-container">
+            <div id="time-display">00:00</div>
+            <div id="date-display">LOADING...</div>
+        </div>
+        <canvas id="fg-canvas"></canvas>
+    </div>
+    <img id="source-img" src="img/1.jpg" style="display:none;" crossorigin="anonymous">
+
+    <script type="module">
+        import { env, AutoModel, AutoProcessor, RawImage } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.15.0';
+        env.allowLocalModels = false;
+
+        const statusText = document.getElementById('status-text');
+        const progressFill = document.getElementById('p-fill');
+        const loadingLayer = document.getElementById('loading-layer');
+        const sourceImg = document.getElementById('source-img');
+        const bgCanvas = document.getElementById('bg-canvas');
+        const fgCanvas = document.getElementById('fg-canvas');
+        const stage = document.getElementById('stage');
+        const timeDisplay = document.getElementById('time-display');
+        const dateDisplay = document.getElementById('date-display');
+        const clockContainer = document.getElementById('clock-container');
+        const ambientBg = document.getElementById('ambient-bg');
+        const fileInput = document.getElementById('file-input');
+        const uploadBtnLabel = document.getElementById('upload-btn-label');
+        // 获取音频元素
+        const bgMusic = document.getElementById('bg-music');
+
+        const CONFIG = { damping: 0.1, moveRange: 25, scaleBuffer: 1.15 };
+        let model, processor;
+        let isModelLoaded = false;
+        let aiEffectTimeout;
+
+        // --- 音乐自动播放逻辑 ---
+        function tryPlayMusic() {
+            // 尝试播放
+            bgMusic.play().catch(error => {
+                console.log("浏览器拦截了自动播放，等待用户交互...");
+                // 如果失败，添加一次性监听器，在用户第一次点击/触摸屏幕时播放
+                const unlockAudio = () => {
+                    bgMusic.play();
+                    document.removeEventListener('click', unlockAudio);
+                    document.removeEventListener('touchstart', unlockAudio);
+                };
+                document.addEventListener('click', unlockAudio);
+                document.addEventListener('touchstart', unlockAudio);
+            });
+        }
+        // 页面加载后立即尝试
+        tryPlayMusic();
+
+
+        // --- 点击触发炫紫特效 ---
+        uploadBtnLabel.addEventListener('click', () => {
+            document.body.classList.add('ai-active');
+            clearTimeout(aiEffectTimeout);
+            // 3秒后消失
+            aiEffectTimeout = setTimeout(() => {
+                document.body.classList.remove('ai-active');
+            }, 3000);
+        });
+
+        // --- 上传 ---
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            if (!isModelLoaded) { alert("请等待 AI 模型初始化完毕后再上传图片。"); return; }
+            statusText.innerText = "正在处理新图片...";
+            progressFill.style.width = '100%';
+            loadingLayer.style.display = 'flex';
+            loadingLayer.offsetHeight; loadingLayer.style.opacity = 1;
+            stage.style.opacity = 0;
+            const reader = new FileReader();
+            reader.onload = (event) => { sourceImg.src = event.target.result; processImage(); };
+            reader.readAsDataURL(file);
+        });
+
+        // --- AI Core ---
+        async function initModel() {
+            try {
+                if (/Mobi|Android/i.test(navigator.userAgent)) { statusText.innerText = "移动端初始化中，请稍候..."; }
+                statusText.innerText = "下载 RMBG-1.4 模型 (1/2)...";
+                model = await AutoModel.from_pretrained('briaai/RMBG-1.4', {
+                    progress_callback: (data) => {
+                        if (data.status === 'progress') {
+                            const p = Math.round(data.progress || 0);
+                            progressFill.style.width = p + '%';
+                            statusText.innerText = `下载中: ${data.file} (${p}%)`;
+                        }
+                    }
+                });
+                statusText.innerText = "加载处理器 (2/2)...";
+                processor = await AutoProcessor.from_pretrained('briaai/RMBG-1.4');
+                isModelLoaded = true;
+                statusText.innerText = "模型就绪，分析图片...";
+                processImage();
+            } catch (err) {
+                console.error(err);
+                statusText.innerHTML = "❌ 加载失败<br>请检查网络或使用 Local Server";
+                progressFill.style.background = "#ff4757";
+            }
+        }
+
+        async function processImage() {
+            if (!sourceImg.complete) await new Promise(r => sourceImg.onload = r);
+            ambientBg.style.backgroundImage = `url(${sourceImg.src})`;
+            const image = await RawImage.fromURL(sourceImg.src);
+            const { pixel_values } = await processor(image);
+            const { output } = await model({ input: pixel_values });
+            const mask = await RawImage.fromTensor(output[0].mul(255).to('uint8')).resize(image.width, image.height);
+            const pixelCount = mask.width * mask.height;
+            const rgbaData = new Uint8ClampedArray(pixelCount * 4);
+            for (let i = 0; i < pixelCount; i++) {
+                rgbaData[i * 4 + 0] = 0; rgbaData[i * 4 + 1] = 0; rgbaData[i * 4 + 2] = 0; rgbaData[i * 4 + 3] = mask.data[i];
+            }
+            const maskImageData = new ImageData(rgbaData, mask.width, mask.height);
+            setupCanvases(image.width, image.height);
+            const ctxBg = bgCanvas.getContext('2d');
+            const ctxFg = fgCanvas.getContext('2d');
+            ctxBg.drawImage(sourceImg, 0, 0);
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = image.width; tempCanvas.height = image.height;
+            tempCanvas.getContext('2d').putImageData(maskImageData, 0, 0);
+            ctxFg.clearRect(0,0,fgCanvas.width, fgCanvas.height);
+            ctxFg.save();
+            ctxFg.drawImage(sourceImg, 0, 0);
+            ctxFg.globalCompositeOperation = 'destination-in';
+            ctxFg.drawImage(tempCanvas, 0, 0);
+            ctxFg.restore();
+            loadingLayer.style.opacity = 0;
+            setTimeout(() => { if (loadingLayer.style.opacity === '0') loadingLayer.style.display = 'none'; }, 500);
+            stage.style.opacity = 1;
+            if (!window.clockStarted) { startClock(); window.clockStarted = true; }
+            if (!window.interactionStarted) { startInteraction(); window.interactionStarted = true; }
+        }
+
+        function startClock() {
+            const update = () => {
+                const now = new Date();
+                timeDisplay.innerText = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                dateDisplay.innerText = now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
+                requestAnimationFrame(update);
+            };
+            update();
+        }
+        let displayWidth, displayHeight;
+        function setupCanvases(imgW, imgH) {
+            const winW = window.innerWidth; const winH = window.innerHeight;
+            const winRatio = winW / winH; const imgRatio = imgW / imgH;
+            let finalW, finalH;
+            if (imgRatio > winRatio) { finalW = winW; finalH = winW / imgRatio; } 
+            else { finalW = winH * imgRatio; finalH = winH; }
+            displayWidth = finalW * CONFIG.scaleBuffer; displayHeight = finalH * CONFIG.scaleBuffer;
+            [bgCanvas, fgCanvas].forEach(c => {
+                c.width = imgW; c.height = imgH;
+                c.style.width = `${displayWidth}px`; c.style.height = `${displayHeight}px`;
+            });
+        }
+        window.addEventListener('resize', () => { if(bgCanvas.width) setupCanvases(bgCanvas.width, bgCanvas.height); });
+        let targetX = 0, targetY = 0, currentX = 0, currentY = 0;
+        function startInteraction() {
+            const updateTarget = (cX, cY) => {
+                targetX = (cX / window.innerWidth) * 2 - 1; targetY = (cY / window.innerHeight) * 2 - 1;
+            };
+            window.addEventListener('mousemove', e => updateTarget(e.clientX, e.clientY));
+            window.addEventListener('touchmove', e => { e.preventDefault(); updateTarget(e.touches[0].clientX, e.touches[0].clientY); }, {passive: false});
+            function loop() {
+                currentX += (targetX - currentX) * CONFIG.damping; currentY += (targetY - currentY) * CONFIG.damping;
+                const moveX = -currentX * CONFIG.moveRange; const moveY = -currentY * CONFIG.moveRange;
+                const rY = currentX * 2; const rX = -currentY * 2;
+                bgCanvas.style.transform = `translate3d(${moveX * 0.4}px, ${moveY * 0.4}px, -30px)`;
+                clockContainer.style.transform = `translateX(-50%) translateZ(-10px)`;
+                fgCanvas.style.transform = `translate3d(${moveX}px, ${moveY}px, 0px) rotateX(${rX}deg) rotateY(${rY}deg)`;
+                requestAnimationFrame(loop);
+            }
+            loop();
+        }
+        initModel();
+    </script>
+</body>
+</html>
